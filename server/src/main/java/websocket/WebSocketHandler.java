@@ -139,6 +139,11 @@ public class WebSocketHandler {
         }
 
         ChessGame chessGame = game.game();
+        //Make sure end game if resigned
+        if (chessGame.isResigned()) {
+            sendError(ctx, "Game has ended by resignation");
+            return;
+        }
 
         // Make sure the player still owns their assigned color.
         ChessGame.TeamColor playerColor =
