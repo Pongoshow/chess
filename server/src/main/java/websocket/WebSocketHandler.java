@@ -40,8 +40,8 @@ public class WebSocketHandler {
             switch (type) {
                 case "CONNECT" -> connect(ctx, json);
                 case "MAKE_MOVE" -> makeMove(ctx, json);
-                case "LEAVE", "RESIGN" ->
-                        sendError(ctx, "Command not implemented yet");
+                case "LEAVE" -> leave(ctx, json);
+                case "RESIGN" -> sendError(ctx, "Resign not implemented yet");
                 default -> sendError(ctx, "Unknown command");
             }
 
@@ -217,6 +217,77 @@ public class WebSocketHandler {
 
         // Check for check, checkmate, or stalemate.
         checkGameStatus(gameID, chessGame);
+    }
+    //LEAVE
+    private void leave(WsMessageContext ctx, JsonObject json)
+            throws DataAccessException {
+
+        String authToken = json.get("authToken").getAsString();
+        int gameID = json.get("gameID").getAsInt();
+
+        AuthData auth = authDAO.getAuth(authToken);
+        ConnectionManager.Connection connection =
+                connections.get(ctx.sessionId());
+
+        if (auth == null || connection == null) {
+            sendError(ctx, "Not authenticated or connected");
+            return;
+        }
+
+        if (connection.gameID() != gameID ||
+                !connection.username().equals(auth.username())) {
+            sendError(ctx, "Invalid game connection");
+            return;
+        }
+
+        GameData game = gameDAO.getGame(gameID);
+
+        if (game == null) {
+            sendError(ctx, "Game not found");
+            return;
+        }
+
+        String username = auth.username();
+
+        // Remove the player from their assigned slot.
+        if (connection.role().equals("WHITE") &&
+                username.equals(game.whiteUsername())) {
+
+            GameData updated = new GameData(
+                    gameID,
+                    null,
+                    game.blackUsername(),
+                    game.gameName(),
+                    game.game()
+            );
+
+            gameDAO.updateGame(updated);
+
+        } else if (connection.role().equals("BLACK") &&
+                username.equals(game.blackUsername())) {
+
+            GameData updated = new GameData(
+                    gameID,
+                    game.whiteUsername(),
+                    null,
+                    game.gameName(),
+                    game.game()
+            );
+
+            gameDAO.updateGame(updated);
+        }
+
+        // Stop sending messages to this connection.
+        connections.remove(ctx.sessionId());
+
+        // Notify everyone remaining in the game.
+        String message = username + " left the game";
+
+        connections.broadcastOthers(
+                gameID,
+                ctx.sessionId(),
+                gson.toJson(new NotificationMessage(message))
+        );
     }
 
     // CHECK GAME STATUS AFTER MOVE
