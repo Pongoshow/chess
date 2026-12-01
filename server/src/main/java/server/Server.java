@@ -9,6 +9,7 @@ import io.javalin.http.Context;
 import model.AuthData;
 import model.UserData;
 import service.*;
+import websocket.WebSocketHandler;
 
 
 public class Server {
@@ -46,6 +47,21 @@ public class Server {
         javalin.get("/game", this::listGames);
         javalin.post("/game", this::createGame);
         javalin.put("/game", this::joinGame);
+
+        WebSocketHandler webSocketHandler = new WebSocketHandler();
+
+        javalin.ws("/ws", ws -> {
+            ws.onConnect(ctx -> {
+                System.out.println("WebSocket connected");
+            });
+
+            ws.onMessage(webSocketHandler::handleMessage);
+
+            ws.onClose(ctx -> {
+                System.out.println("WebSocket disconnected");
+            });
+        });
+
     }
 
     // CLEAR
