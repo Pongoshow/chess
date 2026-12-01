@@ -59,7 +59,11 @@ public class Server {
             ws.onMessage(webSocketHandler::handleMessage);
 
             ws.onClose(ctx -> {
-                System.out.println("WebSocket disconnected");
+                webSocketHandler.removeConnection(ctx.sessionId());
+            });
+
+            ws.onError(ctx -> {
+                webSocketHandler.removeConnection(ctx.sessionId());
             });
         });
 
