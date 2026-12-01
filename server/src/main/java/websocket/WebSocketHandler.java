@@ -41,7 +41,7 @@ public class WebSocketHandler {
                 case "CONNECT" -> connect(ctx, json);
                 case "MAKE_MOVE" -> makeMove(ctx, json);
                 case "LEAVE" -> leave(ctx, json);
-                case "RESIGN" -> sendError(ctx, "Resign not implemented yet");
+                case "RESIGN" -> resign(ctx, json);
                 default -> sendError(ctx, "Unknown command");
             }
 
@@ -292,6 +292,85 @@ public class WebSocketHandler {
                 gameID,
                 ctx.sessionId(),
                 gson.toJson(new NotificationMessage(message))
+        );
+    }
+    //RESIGN
+    private void resign(WsMessageContext ctx, JsonObject json)
+            throws DataAccessException {
+
+        String authToken = json.get("authToken").getAsString();
+        int gameID = json.get("gameID").getAsInt();
+
+        AuthData auth = authDAO.getAuth(authToken);
+        ConnectionManager.Connection connection =
+                connections.get(ctx.sessionId());
+
+        if (auth == null || connection == null) {
+            sendError(ctx, "Not authenticated or connected");
+            return;
+        }
+
+        if (connection.gameID() != gameID ||
+                !connection.username().equals(auth.username())) {
+            sendError(ctx, "Invalid game connection");
+            return;
+        }
+
+        if (connection.role().equals("OBSERVER")) {
+            sendError(ctx, "Observers cannot resign");
+            return;
+        }
+
+        GameData game = gameDAO.getGame(gameID);
+
+        if (game == null || game.game() == null) {
+            sendError(ctx, "Game not found");
+            return;
+        }
+
+        String username = auth.username();
+
+        // Verify this user still occupies their player slot.
+        boolean isWhite = connection.role().equals("WHITE") &&
+                username.equals(game.whiteUsername());
+
+        boolean isBlack = connection.role().equals("BLACK") &&
+                username.equals(game.blackUsername());
+
+        if (!isWhite && !isBlack) {
+            sendError(ctx, "You are not a player in this game");
+            return;
+        }
+
+        ChessGame chessGame = game.game();
+        ChessGame.TeamColor turn = chessGame.getTeamTurn();
+
+        if (chessGame.isResigned() ||
+                chessGame.isInCheckmate(turn) ||
+                chessGame.isInStalemate(turn)) {
+            sendError(ctx, "Game is already over");
+            return;
+        }
+
+        // End the game.
+        chessGame.resign();
+
+        GameData updated = new GameData(
+                game.gameID(),
+                game.whiteUsername(),
+                game.blackUsername(),
+                game.gameName(),
+                chessGame
+        );
+
+        gameDAO.updateGame(updated);
+
+        // Everyone, including the resigning player, gets notified.
+        connections.broadcast(
+                gameID,
+                gson.toJson(new NotificationMessage(
+                        username + " resigned from the game"
+                ))
         );
     }
 
