@@ -48,7 +48,8 @@ public class Server {
         javalin.post("/game", this::createGame);
         javalin.put("/game", this::joinGame);
 
-        WebSocketHandler webSocketHandler = new WebSocketHandler();
+        WebSocketHandler webSocketHandler =
+                new WebSocketHandler(authDAO, gameDAO);
 
         javalin.ws("/ws", ws -> {
             ws.onConnect(ctx -> {
