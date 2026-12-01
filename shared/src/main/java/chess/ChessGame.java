@@ -41,6 +41,16 @@ public class ChessGame {
         teamTurn = TeamColor.WHITE;
         lastMove = null;
     }
+    private boolean resigned = false;
+
+
+    public boolean isResigned() {
+        return resigned;
+    }
+
+    public void resign() {
+        resigned = true;
+    }
 
     /**
      * @return Which team's turn it is
