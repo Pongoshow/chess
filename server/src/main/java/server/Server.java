@@ -53,16 +53,26 @@ public class Server {
 
         javalin.ws("/ws", ws -> {
             ws.onConnect(ctx -> {
-                System.out.println("WebSocket connected");
+                System.out.println("WebSocket connected: " + ctx.sessionId());
+                ctx.enableAutomaticPings();
             });
 
             ws.onMessage(webSocketHandler::handleMessage);
 
             ws.onClose(ctx -> {
+                System.out.println(
+                        "WebSocket closed: " + ctx.sessionId()
+                                + " | Status: " + ctx.status()
+                                + " | Reason: " + ctx.reason()
+                );
+
                 webSocketHandler.removeConnection(ctx.sessionId());
             });
 
             ws.onError(ctx -> {
+                System.out.println("WebSocket server error:");
+                ctx.error().printStackTrace();
+
                 webSocketHandler.removeConnection(ctx.sessionId());
             });
         });

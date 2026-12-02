@@ -330,6 +330,7 @@ public class ChessClient implements ServerMessageObserver {
             redraw   - Redraw the chessboard
             highlight   - Highlight legal moves for a piece
             resign   - Forfeit the game
+            reconnect  - Reconnect after a lost connection
             leave    - Leave the game
             """);
         }
@@ -410,8 +411,37 @@ public class ChessClient implements ServerMessageObserver {
             case "resign" -> resignGame();
             case "leave" -> leaveGame();
             case "highlight" -> highlightLegalMoves();
+            case "reconnect" -> reconnectGame();
             default -> System.out.println(
                     "Unknown game command. Type help.");
+        }
+    }
+
+    //RECONNECT TO GAME
+    private void reconnectGame() {
+        if (currentGameID == null || authToken == null) {
+            System.out.println("No game to reconnect to.");
+            return;
+        }
+
+        try {
+            facade.closeGameSocket();
+            facade.openGameSocket(this);
+
+            UserGameCommand command = new UserGameCommand(
+                    UserGameCommand.CommandType.CONNECT,
+                    authToken,
+                    currentGameID
+            );
+
+            facade.sendGameCommand(command);
+
+            System.out.println("Reconnected to game!");
+
+        } catch (ServerFacadeException e) {
+            System.out.println(
+                    "Could not reconnect: " + e.getMessage()
+            );
         }
     }
 

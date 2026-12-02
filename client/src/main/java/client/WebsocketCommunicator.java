@@ -34,6 +34,9 @@ public class WebsocketCommunicator {
     @OnOpen
     public void onOpen(Session session) {
         this.session = session;
+        session.setMaxIdleTimeout(0);
+
+        System.out.println("WebSocket connected successfully.");
     }
 
     @OnMessage
