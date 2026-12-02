@@ -13,6 +13,11 @@ import chess.ChessGame;
 import websocket.commands.UserGameCommand;
 import websocket.messages.*;
 
+import chess.ChessMove;
+import chess.ChessPosition;
+import chess.ChessPiece;
+import websocket.commands.MakeMoveCommand;
+
 public class ChessClient implements ServerMessageObserver {
 
     private final ServerFacade facade;
@@ -283,11 +288,13 @@ public class ChessClient implements ServerMessageObserver {
 
         } else if (state == State.INGAME) {
             System.out.println("""
-                Gameplay commands:
-                help     - Show gameplay commands
-                redraw   - Redraw the chessboard
-                leave    - Leave the game
-                """);
+            Gameplay commands:
+            help     - Show gameplay commands
+            move     - Make a chess move
+            redraw   - Redraw the chessboard
+            resign   - Forfeit the game
+            leave    - Leave the game
+            """);
         }
     }
 
@@ -362,6 +369,8 @@ public class ChessClient implements ServerMessageObserver {
         switch (input) {
             case "help" -> help();
             case "redraw" -> redrawBoard();
+            case "move" -> makeMove();
+            case "resign" -> resignGame();
             case "leave" -> leaveGame();
             default -> System.out.println(
                     "Unknown game command. Type help.");
@@ -385,5 +394,104 @@ public class ChessClient implements ServerMessageObserver {
 
         System.out.println("You left the game.");
         help();
+    }
+
+    //MAKE MOVE
+    private void makeMove() {
+        if (playerColor.equals("OBSERVER")) {
+            System.out.println("Observers cannot make moves.");
+            return;
+        }
+
+        if (currentGame == null) {
+            System.out.println("Waiting for game data...");
+            return;
+        }
+
+        try {
+            System.out.print("Starting square (e.g. e2): ");
+            ChessPosition start = parsePosition(scanner.nextLine());
+
+            System.out.print("Ending square (e.g. e4): ");
+            ChessPosition end = parsePosition(scanner.nextLine());
+
+            ChessPiece.PieceType promotion = null;
+            ChessPiece piece = currentGame.getBoard().getPiece(start);
+
+            // Ask for promotion when a pawn reaches the last rank.
+            if (piece != null &&
+                    piece.getPieceType() == ChessPiece.PieceType.PAWN &&
+                    (end.getRow() == 1 || end.getRow() == 8)) {
+
+                System.out.print("Promote to (QUEEN/ROOK/BISHOP/KNIGHT): ");
+                String choice = scanner.nextLine().trim().toUpperCase();
+
+                try {
+                    promotion = ChessPiece.PieceType.valueOf(choice);
+
+                    if (promotion == ChessPiece.PieceType.KING ||
+                            promotion == ChessPiece.PieceType.PAWN) {
+                        System.out.println("Invalid promotion piece.");
+                        return;
+                    }
+
+                } catch (IllegalArgumentException e) {
+                    System.out.println("Invalid promotion piece.");
+                    return;
+                }
+            }
+
+            ChessMove move = new ChessMove(start, end, promotion);
+
+            MakeMoveCommand command = new MakeMoveCommand(
+                    authToken,
+                    currentGameID,
+                    move
+            );
+
+            facade.sendGameCommand(command);
+
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+
+    //HELPER
+    private ChessPosition parsePosition(String input) {
+        String square = input.trim().toLowerCase();
+
+        if (!square.matches("[a-h][1-8]")) {
+            throw new IllegalArgumentException(
+                    "Invalid square. Enter something like e2 or a7.");
+        }
+
+        int column = square.charAt(0) - 'a' + 1;
+        int row = square.charAt(1) - '0';
+
+        return new ChessPosition(row, column);
+    }
+
+    //RESIGN
+    private void resignGame() {
+        if (playerColor.equals("OBSERVER")) {
+            System.out.println("Observers cannot resign.");
+            return;
+        }
+
+        System.out.print("Are you sure you want to resign? (yes/no): ");
+        String answer = scanner.nextLine().trim().toLowerCase();
+
+        if (!answer.equals("yes")) {
+            System.out.println("Resignation cancelled.");
+            return;
+        }
+
+        UserGameCommand command = new UserGameCommand(
+                UserGameCommand.CommandType.RESIGN,
+                authToken,
+                currentGameID
+        );
+
+        facade.sendGameCommand(command);
     }
 }
