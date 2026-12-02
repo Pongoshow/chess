@@ -18,6 +18,10 @@ import chess.ChessPosition;
 import chess.ChessPiece;
 import websocket.commands.MakeMoveCommand;
 
+import java.util.Collection;
+import java.util.Set;
+import java.util.HashSet;
+
 public class ChessClient implements ServerMessageObserver {
 
     private final ServerFacade facade;
@@ -292,6 +296,7 @@ public class ChessClient implements ServerMessageObserver {
             help     - Show gameplay commands
             move     - Make a chess move
             redraw   - Redraw the chessboard
+            highlight   - Highlight legal moves for a piece
             resign   - Forfeit the game
             leave    - Leave the game
             """);
@@ -372,6 +377,7 @@ public class ChessClient implements ServerMessageObserver {
             case "move" -> makeMove();
             case "resign" -> resignGame();
             case "leave" -> leaveGame();
+            case "highlight" -> highlightLegalMoves();
             default -> System.out.println(
                     "Unknown game command. Type help.");
         }
@@ -493,5 +499,45 @@ public class ChessClient implements ServerMessageObserver {
         );
 
         facade.sendGameCommand(command);
+    }
+
+    //HIGHLIGHT THE MOVES
+    private void highlightLegalMoves() {
+        if (currentGame == null) {
+            System.out.println("Waiting for game data...");
+            return;
+        }
+
+        try {
+            System.out.print("Select a square (e.g. e7): ");
+            ChessPosition position =
+                    parsePosition(scanner.nextLine());
+
+            Collection<ChessMove> moves =
+                    currentGame.validMoves(position);
+
+            if (moves == null || moves.isEmpty()) {
+                System.out.println("No legal moves from that square.");
+                return;
+            }
+
+            Set<ChessPosition> highlighted = new HashSet<>();
+            highlighted.add(position);
+
+            for (ChessMove move : moves) {
+                highlighted.add(move.getEndPosition());
+            }
+
+            boolean blackPerspective = "BLACK".equals(playerColor);
+
+            boardRenderer.draw(
+                    currentGame.getBoard(),
+                    blackPerspective,
+                    highlighted
+            );
+
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
     }
 }

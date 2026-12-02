@@ -4,6 +4,7 @@ import chess.ChessBoard;
 import chess.ChessGame;
 import chess.ChessPiece;
 import chess.ChessPosition;
+import java.util.Set;
 
 public class BoardRenderer {
 
@@ -15,7 +16,9 @@ public class BoardRenderer {
     private static final String WHITE_PIECES = "\u001B[38;5;88m";
     private static final String BLACK_PIECES = "\u001B[38;5;18m";
 
-    public void draw(ChessBoard board, boolean blackPerspective) {
+    public void draw(ChessBoard board,
+                     boolean blackPerspective,
+                     Set<ChessPosition> highlightedSquares) {
         if (board == null) {
             System.out.println("Board is unavailable.");
             return;
@@ -48,6 +51,9 @@ public class BoardRenderer {
                         System.out.print(BLACK_PIECES);
                     }
                 }
+                if (highlightedSquares.contains(new ChessPosition(row, col))) {
+                    background = "\u001B[48;5;114m";
+                }
 
                 System.out.print(getPieceSymbol(piece));
 
@@ -61,6 +67,10 @@ public class BoardRenderer {
 
         printLetters(blackPerspective);
         System.out.println();
+    }
+
+    public void draw(ChessBoard board, boolean blackPerspective) {
+        draw(board, blackPerspective, Set.of());
     }
 
     private void printLetters(boolean blackPerspective) {
