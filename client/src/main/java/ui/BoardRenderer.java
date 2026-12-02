@@ -1,9 +1,11 @@
+
 package ui;
 
 import chess.ChessBoard;
 import chess.ChessGame;
 import chess.ChessPiece;
 import chess.ChessPosition;
+
 import java.util.Set;
 
 public class BoardRenderer {
@@ -11,6 +13,7 @@ public class BoardRenderer {
     // Board colors
     private static final String LIGHT_SQUARE = "\u001B[48;5;223m";
     private static final String DARK_SQUARE = "\u001B[48;5;180m";
+    private static final String HIGHLIGHT_SQUARE = "\u001B[48;5;114m";
 
     // Piece colors
     private static final String WHITE_PIECES = "\u001B[38;5;88m";
@@ -19,6 +22,7 @@ public class BoardRenderer {
     public void draw(ChessBoard board,
                      boolean blackPerspective,
                      Set<ChessPosition> highlightedSquares) {
+
         if (board == null) {
             System.out.println("Board is unavailable.");
             return;
@@ -40,8 +44,18 @@ public class BoardRenderer {
 
                 boolean lightSquare = (row + col) % 2 != 0;
 
-                // Set square background
-                System.out.print(lightSquare ? LIGHT_SQUARE : DARK_SQUARE);
+                // Determine the background color
+                String bgColor = lightSquare
+                        ? LIGHT_SQUARE
+                        : DARK_SQUARE;
+
+                // Highlight selected square and legal moves
+                if (highlightedSquares.contains(position)) {
+                    bgColor = HIGHLIGHT_SQUARE;
+                }
+
+                // Print the background color
+                System.out.print(bgColor);
 
                 // Set piece color based on team
                 if (piece != null) {
@@ -51,10 +65,8 @@ public class BoardRenderer {
                         System.out.print(BLACK_PIECES);
                     }
                 }
-                if (highlightedSquares.contains(new ChessPosition(row, col))) {
-                    background = "\u001B[48;5;114m";
-                }
 
+                // Print the chess piece
                 System.out.print(getPieceSymbol(piece));
 
                 // Reset colors
@@ -69,6 +81,7 @@ public class BoardRenderer {
         System.out.println();
     }
 
+    // Normal board drawing without highlights
     public void draw(ChessBoard board, boolean blackPerspective) {
         draw(board, blackPerspective, Set.of());
     }
@@ -77,7 +90,9 @@ public class BoardRenderer {
         System.out.print("   ");
 
         for (int i = 0; i < 8; i++) {
-            char letter = (char) ('a' + (blackPerspective ? 7 - i : i));
+            char letter = (char) ('a' +
+                    (blackPerspective ? 7 - i : i));
+
             System.out.print("  " + letter + " ");
         }
 
@@ -89,7 +104,8 @@ public class BoardRenderer {
             return EscapeSequences.EMPTY;
         }
 
-        boolean white = piece.getTeamColor() == ChessGame.TeamColor.WHITE;
+        boolean white =
+                piece.getTeamColor() == ChessGame.TeamColor.WHITE;
 
         return switch (piece.getPieceType()) {
             case KING -> white
