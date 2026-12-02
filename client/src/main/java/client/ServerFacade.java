@@ -10,15 +10,60 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import model.GameData;
 import java.util.Collection;
+import websocket.commands.UserGameCommand;
+import jakarta.websocket.DeploymentException;
+import java.io.IOException;
 
 public class ServerFacade {
 
+    private final int port;
+    private WebsocketCommunicator webSocket;
     private final String serverUrl;
     private final HttpClient client = HttpClient.newHttpClient();
     private final Gson gson = new Gson();
 
     public ServerFacade(int port) {
+        this.port = port;
         serverUrl = "http://localhost:" + port;
+    }
+
+    public void openGameSocket(ServerMessageObserver observer) {
+        try {
+            webSocket = new WebsocketCommunicator(port, observer);
+
+        } catch (DeploymentException | IOException e) {
+            throw new ServerFacadeException(
+                    "Cannot connect to game server", e);
+        }
+    }
+
+    public void sendGameCommand(UserGameCommand command) {
+        try {
+            if (webSocket == null) {
+                throw new ServerFacadeException(
+                        "WebSocket is not connected");
+            }
+
+            webSocket.send(command);
+
+        } catch (IOException e) {
+            throw new ServerFacadeException(
+                    "Unable to send game command", e);
+        }
+    }
+
+    public void closeGameSocket() {
+        try {
+            if (webSocket != null) {
+                webSocket.close();
+                webSocket = null;
+            }
+
+        } catch (IOException e) {
+            webSocket = null;
+            throw new ServerFacadeException(
+                    "Unable to close game connection", e);
+        }
     }
 
     public AuthData register(String username, String password, String email) {
