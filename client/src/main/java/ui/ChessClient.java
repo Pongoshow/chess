@@ -8,7 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
 
-public class ChessClient {
+import client.ServerMessageObserver;
+import chess.ChessGame;
+import websocket.commands.UserGameCommand;
+import websocket.messages.*;
+
+public class ChessClient implements ServerMessageObserver {
 
     private final ServerFacade facade;
     private final BoardRenderer boardRenderer = new BoardRenderer();
@@ -17,9 +22,12 @@ public class ChessClient {
     private enum State {
         SIGNEDOUT,
         SIGNEDIN,
+        INGAME,
         QUIT
     }
-
+    private Integer currentGameID;
+    private String playerColor;
+    private volatile ChessGame currentGame;
     private State state = State.SIGNEDOUT;
     private String authToken;
     private List<GameData> listedGames = new ArrayList<>();
@@ -44,8 +52,10 @@ public class ChessClient {
             try {
                 if (state == State.SIGNEDOUT) {
                     handlePrelogin(input);
-                } else {
+                } else if (state == State.SIGNEDIN) {
                     handlePostlogin(input);
+                } else if (state == State.INGAME) {
+                    handleGameplay(input);
                 }
             } catch (ServerFacadeException e) {
                 System.out.println("Error: " + e.getMessage());
@@ -213,7 +223,7 @@ public class ChessClient {
         String color = scanner.nextLine().trim().toUpperCase();
 
         if (!color.equals("WHITE") && !color.equals("BLACK")) {
-            System.out.println("Invalid color. Choose WHITE or BLACK.");
+            System.out.println("Invalid color.");
             return;
         }
 
@@ -222,7 +232,7 @@ public class ChessClient {
         System.out.println("Successfully joined " +
                 game.gameName() + " as " + color);
 
-        showBoard(game, color.equals("BLACK"));
+        startGame(game, color);
     }
 
     // OBSERVE GAME
@@ -235,7 +245,7 @@ public class ChessClient {
 
         System.out.println("Observing " + game.gameName());
 
-        showBoard(game, false);
+        startGame(game, "OBSERVER");
     }
 
     // DISPLAY CHESSBOARD
@@ -252,23 +262,128 @@ public class ChessClient {
     private void help() {
         if (state == State.SIGNEDOUT) {
             System.out.println("""
-                    Available commands:
-                    help          - Show available commands
-                    register      - Create an account
-                    login         - Log into an account
-                    quit          - Exit Chess
-                    """);
-        } else {
+                Available commands:
+                help       - Show commands
+                register   - Create an account
+                login      - Log into an account
+                quit       - Exit Chess
+                """);
+
+        } else if (state == State.SIGNEDIN) {
             System.out.println("""
-                    Available commands:
-                    help          - Show available commands
-                    create game   - Create a chess game
-                    list games    - View available games
-                    play game     - Join a chess game
-                    observe game  - Watch a chess game
-                    logout        - Log out of your account
-                    quit          - Exit Chess
-                    """);
+                Available commands:
+                help          - Show commands
+                create game   - Create a game
+                list games    - List games
+                play game     - Join a game
+                observe game  - Observe a game
+                logout        - Log out
+                quit          - Exit Chess
+                """);
+
+        } else if (state == State.INGAME) {
+            System.out.println("""
+                Gameplay commands:
+                help     - Show gameplay commands
+                redraw   - Redraw the chessboard
+                leave    - Leave the game
+                """);
         }
+    }
+
+    //NOTIFY
+    @Override
+    public void notify(ServerMessage message) {
+
+        if (state != State.INGAME) {
+            return;
+        }
+
+        if (message instanceof LoadGameMessage load) {
+            currentGame = load.getGame();
+
+            System.out.println("\nGame updated!");
+            redrawBoard();
+
+        } else if (message instanceof NotificationMessage notification) {
+            System.out.println("\n" + notification.getMessage());
+
+        } else if (message instanceof ErrorMessage error) {
+            System.out.println("\n" + error.getErrorMessage());
+        }
+    }
+
+
+    private void startGame(GameData game, String color) {
+        currentGameID = game.gameID();
+        playerColor = color;
+        currentGame = null;
+
+        try {
+            facade.openGameSocket(this);
+            state = State.INGAME;
+
+            UserGameCommand command = new UserGameCommand(
+                    UserGameCommand.CommandType.CONNECT,
+                    authToken,
+                    currentGameID
+            );
+
+            facade.sendGameCommand(command);
+
+            System.out.println("Connected to " + game.gameName());
+            help();
+
+        } catch (ServerFacadeException e) {
+            state = State.SIGNEDIN;
+            currentGameID = null;
+            playerColor = null;
+            currentGame = null;
+            facade.closeGameSocket();
+            throw e;
+        }
+    }
+
+    //REDRAW
+    private void redrawBoard() {
+        ChessGame game = currentGame;
+
+        if (game == null) {
+            System.out.println("Waiting for game data...");
+            return;
+        }
+
+        boolean blackPerspective = "BLACK".equals(playerColor);
+
+        boardRenderer.draw(game.getBoard(), blackPerspective);
+    }
+
+    private void handleGameplay(String input) {
+        switch (input) {
+            case "help" -> help();
+            case "redraw" -> redrawBoard();
+            case "leave" -> leaveGame();
+            default -> System.out.println(
+                    "Unknown game command. Type help.");
+        }
+    }
+
+    private void leaveGame() {
+        UserGameCommand command = new UserGameCommand(
+                UserGameCommand.CommandType.LEAVE,
+                authToken,
+                currentGameID
+        );
+
+        facade.sendGameCommand(command);
+        facade.closeGameSocket();
+
+        currentGameID = null;
+        currentGame = null;
+        playerColor = null;
+        state = State.SIGNEDIN;
+
+        System.out.println("You left the game.");
+        help();
     }
 }
