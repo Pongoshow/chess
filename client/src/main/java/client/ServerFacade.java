@@ -38,17 +38,18 @@ public class ServerFacade {
     }
 
     public void sendGameCommand(UserGameCommand command) {
-        try {
-            if (webSocket == null) {
-                throw new ServerFacadeException(
-                        "WebSocket is not connected");
-            }
-
-            webSocket.send(command);
-
-        } catch (IOException e) {
+        if (webSocket == null) {
             throw new ServerFacadeException(
-                    "Unable to send game command", e);
+                    "WebSocket is not connected");
+        }
+
+        try {
+            webSocket.send(command);
+        } catch (IOException e) {
+            e.printStackTrace();
+
+            throw new ServerFacadeException(
+                    "Unable to send game command: " + e.getMessage(), e);
         }
     }
 

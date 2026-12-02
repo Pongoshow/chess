@@ -93,7 +93,7 @@ public class BoardRenderer {
             char letter = (char) ('a' +
                     (blackPerspective ? 7 - i : i));
 
-            System.out.print("  " + letter + " ");
+            System.out.print(" " + letter + " ");
         }
 
         System.out.println();
