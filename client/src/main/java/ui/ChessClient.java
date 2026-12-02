@@ -39,6 +39,7 @@ public class ChessClient implements ServerMessageObserver {
     private volatile ChessGame currentGame;
     private State state = State.SIGNEDOUT;
     private String authToken;
+    private String loggedInUsername;
     private List<GameData> listedGames = new ArrayList<>();
 
     public ChessClient(int port) {
@@ -118,6 +119,7 @@ public class ChessClient implements ServerMessageObserver {
         var auth = facade.register(username, password, email);
 
         authToken = auth.authToken();
+        loggedInUsername = username.trim();
         state = State.SIGNEDIN;
 
         System.out.println("Successfully registered! Welcome, " + username);
@@ -135,6 +137,7 @@ public class ChessClient implements ServerMessageObserver {
         var auth = facade.login(username, password);
 
         authToken = auth.authToken();
+        loggedInUsername = username.trim();
         state = State.SIGNEDIN;
 
         System.out.println("Successfully logged in! Welcome, " + username);
@@ -146,6 +149,7 @@ public class ChessClient implements ServerMessageObserver {
         facade.logout(authToken);
 
         authToken = null;
+        loggedInUsername = null;
         listedGames.clear();
         state = State.SIGNEDOUT;
 
@@ -220,11 +224,30 @@ public class ChessClient implements ServerMessageObserver {
         }
     }
 
-    // PLAY GAME
+    // PLAY GAME (also reconnects to an existing player seat)
     private void playGame() {
         GameData game = selectGame();
 
         if (game == null) {
+            return;
+        }
+
+        if (loggedInUsername == null) {
+            System.out.println("Please log in first.");
+            return;
+        }
+
+        // Players whose names already occupy a seat should reconnect
+        // with WebSocket CONNECT, not call the HTTP join endpoint again.
+        if (loggedInUsername.equals(game.whiteUsername())) {
+            System.out.println("Rejoining " + game.gameName() + " as WHITE...");
+            startGame(game, "WHITE");
+            return;
+        }
+
+        if (loggedInUsername.equals(game.blackUsername())) {
+            System.out.println("Rejoining " + game.gameName() + " as BLACK...");
+            startGame(game, "BLACK");
             return;
         }
 
@@ -236,6 +259,15 @@ public class ChessClient implements ServerMessageObserver {
             return;
         }
 
+        String occupant = color.equals("WHITE")
+                ? game.whiteUsername() : game.blackUsername();
+
+        if (occupant != null && !occupant.isBlank()) {
+            System.out.println("That color is already taken by " + occupant + ".");
+            return;
+        }
+
+        // Claim a new seat only when this player does not already own one.
         facade.joinGame(game.gameID(), color, authToken);
 
         System.out.println("Successfully joined " +
